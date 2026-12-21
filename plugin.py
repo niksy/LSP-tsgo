@@ -86,12 +86,15 @@ def find_content_mapper_contributions() -> list[ContentMapperContribution]:
     return contributions
 
 
-def to_server_contribution(contribution: ContentMapperContribution, location: str) -> dict[str, LSPAny] | None:
+def to_server_contribution(
+    contribution: ContentMapperContribution, location: str, typescript_package_json: Path
+) -> dict[str, LSPAny] | None:
     """
     Converts a contribution to the format of `custom/setContentMapperContributions`, with the manifest from the
     `typescript.contentMapper` field of the content mapper's `package.json`.
 
     :param location: The directory containing the content mapper's package, as reported by its contributor.
+    :param typescript_package_json: The `package.json` of the TypeScript installation that runs this server.
     """
     package_path = Path(location) / contribution['name']
     try:
@@ -104,11 +107,14 @@ def to_server_contribution(contribution: ContentMapperContribution, location: st
     except (KeyError, TypeError):
         log(f'Ignoring content mapper without a manifest at "{package_path}"')
         return None
+    package_path = package_path.resolve()
     server_manifest: dict[str, LSPAny] = {
         'name': package_json.get('name', contribution['name']),
-        'exec': manifest['exec'],
-        # The content mapper resolves `exec` relative to this directory.
-        'cwd': str(package_path.resolve()),
+        # The content mapper resolves `exec` relative to `cwd`, so the files of its package get absolute paths.
+        'exec': [str(package_path / arg) if (package_path / arg).is_file() else arg for arg in manifest['exec']],
+        # The content mapper resolves TypeScript from this directory, where the package resolves under its own name.
+        # It then reads the files with the same TypeScript that checks them.
+        'cwd': str(typescript_package_json.parent),
     }
     if 'version' in package_json:
         server_manifest['version'] = package_json['version']
@@ -197,9 +203,14 @@ class LspTsgoPlugin(LspPlugin):
         contributions = [c for c in self._get_content_mapper_contributions() if c['name'] in locations]
         if not contributions:
             return
+        typescript_package_json = self._get_typescript_package_json(session)
+        if not typescript_package_json:
+            log('Files outside any tsconfig get no content mapper: the package.json of the TypeScript installation '
+                'that runs the server is not found.')
+            return
         server_contributions = [
             server_contribution for c in contributions
-            if (server_contribution := to_server_contribution(c, locations[c['name']]))
+            if (server_contribution := to_server_contribution(c, locations[c['name']], typescript_package_json))
         ]
         extensions = tuple(extension for c in contributions for extension in c['extensions'])
         open_documents = [
