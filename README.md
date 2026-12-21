@@ -16,7 +16,7 @@ Open the configuration file using the Command Palette `Preferences: LSP-tsgo Set
 
 ## Content mappers
 
-TypeScript 7.1 can type-check other file types, such as Vue single-file components, through the content mappers in the `contentMappers` field of a tsconfig. Content mappers are enabled by default. They run code from the project's `node_modules`, so disable them for projects that you don't trust, in the `.sublime-project` file:
+TypeScript 7.1 can type-check other file types, such as Vue single-file components, through the content mappers in the `contentMappers` field of a tsconfig. Content mappers are enabled by default. When the tsconfig of a project has a `contentMappers` field, its content mappers run code from the project’s `node_modules`. Without that field, this setting has no effect on the project. Disable content mappers for projects that you don’t trust, in the `.sublime-project` file. This also disables the content mappers that other packages contribute:
 
 ```jsonc
 {
